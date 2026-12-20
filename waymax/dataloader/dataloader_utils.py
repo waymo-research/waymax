@@ -115,9 +115,8 @@ def tf_examples_dataset(
   files_to_load = [path]
   if '@' in os.path.basename(path):
     files_to_load = generate_sharded_filenames(path)
-  if shuffle_seed:
-    random.seed(shuffle_seed)
-    random.shuffle(files_to_load)
+  if shuffle_seed is not None:
+    random.Random(shuffle_seed).shuffle(files_to_load)
   files = tf.data.Dataset.from_tensor_slices(files_to_load)
   # Split files across multiple processes for distributed training/eval.
   files = files.shard(jax.process_count(), jax.process_index())

@@ -13,6 +13,8 @@
 # limitations under the License.
 
 import functools
+import os
+import random
 
 import tensorflow as tf
 
@@ -24,6 +26,39 @@ from waymax.utils import test_utils
 
 
 class DataloaderUtilsTest(parameterized.TestCase, tf.test.TestCase):
+
+  def test_zero_seed_shuffles_files(self):
+    path = os.path.join(self.get_temp_dir(), 'records@8')
+    files = dataloader_utils.generate_sharded_filenames(path)
+    for index, filename in enumerate(files):
+      with tf.io.TFRecordWriter(filename) as writer:
+        writer.write(str(index).encode())
+
+    # A one-element buffer isolates file order from record-level shuffling.
+    dataset = dataloader_utils.tf_examples_dataset(
+        path=path,
+        data_format=_config.DataFormat.TFRECORD,
+        preprocess_fn=lambda record: {'id': record},
+        repeat=1,
+        shuffle_seed=0,
+        shuffle_buffer_size=1,
+    )
+    expected = list(range(len(files)))
+    random.Random(0).shuffle(expected)
+    self.assertEqual(
+        [int(item['id']) for item in dataset.as_numpy_iterator()], expected
+    )
+
+  def test_shuffle_preserves_python_random_state(self):
+    original = random.getstate()
+    self.addCleanup(random.setstate, original)
+    dataloader_utils.tf_examples_dataset(
+        path=test_utils.ROUTE_DATA_PATH,
+        data_format=_config.DataFormat.TFRECORD,
+        preprocess_fn=lambda record: {'record': record},
+        shuffle_seed=42,
+    )
+    self.assertEqual(random.getstate(), original)
 
   def test_dataloader_without_batch_dim(self):
     config = _config.DatasetConfig(
